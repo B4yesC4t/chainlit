@@ -1,0 +1,153 @@
+"""对话路由器"""
+from enum import Enum
+from typing import Any, AsyncGenerator
+
+from core.llm_client import LLMClient
+from models.extraction import ConversationState, ExtractionResult
+from extractors.schedule_extractor import ScheduleExtractor
+from extractors.result_validator import ResultValidator
+from agents.conversation_agent import ConversationAgent
+
+
+class RouteDecision(str, Enum):
+    """路由决策"""
+
+    EXTRACTOR = "extractor"  # 使用提取器
+    AGENT = "agent"  # 使用多轮对话 Agent
+    CONFIRMATION = "confirmation"  # 等待用户确认
+
+
+class ConversationRouter:
+    """对话路由器"""
+
+    def __init__(self, llm_client: LLMClient | None = None):
+        self.llm_client = llm_client or LLMClient()
+        self.extractor = ScheduleExtractor(self.llm_client)
+        self.validator = ResultValidator()
+        self.agent = ConversationAgent(self.llm_client)
+
+    def decide_route(self, state: ConversationState) -> RouteDecision:
+        """
+        根据对话状态决定路由
+
+        Args:
+            state: 当前对话状态
+
+        Returns:
+            RouteDecision: 路由决策
+        """
+        # 首轮对话且未尝试提取：使用提取器
+        if state.is_first_turn and not state.extraction_attempted:
+            return RouteDecision.EXTRACTOR
+
+        # 正在等待确认：继续确认流程
+        if state.waiting_for_confirmation:
+            return RouteDecision.CONFIRMATION
+
+        # 其他情况：使用 Agent
+        return RouteDecision.AGENT
+
+    async def route_and_process(
+        self,
+        content: str | list[dict[str, Any]],
+        history: list[dict[str, Any]],
+        state: ConversationState,
+    ) -> tuple[RouteDecision, ExtractionResult | AsyncGenerator[str, None]]:
+        """
+        路由并处理用户消息
+
+        Args:
+            content: 用户输入
+            history: 对话历史
+            state: 对话状态
+
+        Returns:
+            Tuple[RouteDecision, response]: 路由决策和响应
+        """
+        decision = self.decide_route(state)
+
+        if decision == RouteDecision.EXTRACTOR:
+            # 使用提取器
+            result = await self.extractor.extract(content, history if history else None)
+
+            # 校验结果
+            result = self.validator.validate(result)
+
+            # 更新状态
+            state.mark_extraction_done(result)
+
+            # 如果提取失败或没有数据，回退到 Agent
+            if result.should_fallback_to_agent:
+                return RouteDecision.AGENT, self.agent.process(content, history, state)
+
+            return decision, result
+
+        elif decision == RouteDecision.CONFIRMATION:
+            # 检查用户是否确认
+            is_confirmed = self._check_user_confirmation(content)
+
+            if is_confirmed:
+                # 确认数据
+                state.confirm_pending()
+                # 生成确认响应，然后继续对话
+                return decision, self.agent.generate_confirmation_response(
+                    state, user_confirmed=True, user_message=content if isinstance(content, str) else None
+                )
+            else:
+                # 用户取消或修改
+                state.waiting_for_confirmation = False
+                return RouteDecision.AGENT, self.agent.process(content, history, state)
+
+        else:
+            # 使用 Agent
+            state.next_turn()
+            return decision, self.agent.process(content, history, state)
+
+    def _check_user_confirmation(self, content: str | list[dict[str, Any]]) -> bool:
+        """检查用户是否确认"""
+        if isinstance(content, list):
+            # 多模态内容，提取文本
+            text_parts = [c.get("text", "") for c in content if c.get("type") == "text"]
+            text = " ".join(text_parts)
+        else:
+            text = content
+
+        text = text.lower().strip()
+
+        # 确认关键词
+        confirm_keywords = ["确认", "是的", "对", "好的", "没问题", "确定", "ok", "yes", "好"]
+        # 取消关键词
+        cancel_keywords = ["取消", "不", "否", "修改", "错了", "不对", "重新"]
+
+        for keyword in cancel_keywords:
+            if keyword in text:
+                return False
+
+        for keyword in confirm_keywords:
+            if keyword in text:
+                return True
+
+        # 默认不确认
+        return False
+
+    def get_extraction_display(self, result: ExtractionResult) -> dict[str, Any]:
+        """
+        获取提取结果的展示数据（用于前端渲染卡片）
+
+        Args:
+            result: 提取结果
+
+        Returns:
+            包含展示数据的字典
+        """
+        return {
+            "success": result.success,
+            "has_schedule": result.has_schedule,
+            "has_contact": result.has_contact,
+            "schedules": [s.model_dump() for s in result.schedules],
+            "contacts": [c.model_dump() for c in result.contacts],
+            "confidence": result.confidence,
+            "needs_clarification": result.needs_clarification,
+            "clarification_questions": result.clarification_questions,
+            "summary": self.validator.get_confirmation_summary(result),
+        }
