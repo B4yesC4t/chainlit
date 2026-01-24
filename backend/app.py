@@ -2,14 +2,24 @@
 Chainlit 聊天应用主入口
 模块化架构版本
 """
+
+import logging
 import chainlit as cl
 from dotenv import load_dotenv
+
+# Configure logging for debug
+logging.basicConfig(
+    level=logging.DEBUG,
+    format="%(asctime)s - %(name)s - %(levelname)s - %(message)s",
+)
+logger = logging.getLogger(__name__)
 
 from core.llm_client import LLMClient
 from core.image_utils import build_message_content
 from models.extraction import ConversationState, ExtractionResult
 from router.conversation_router import ConversationRouter, RouteDecision
 from extractors.result_validator import ResultValidator
+from agents.claude_agent_client import ClaudeSessionState, AgentMessage
 
 # 加载环境变量
 load_dotenv()
@@ -29,6 +39,10 @@ async def on_chat_start():
     state = ConversationState()
     cl.user_session.set("conversation_state", state)
 
+    # 初始化 Claude Agent SDK 会话状态
+    claude_session = ClaudeSessionState()
+    cl.user_session.set("claude_session", claude_session)
+
     await cl.Message(
         content=(
             "你好！我是你的个人秘书助手。\n\n"
@@ -46,6 +60,7 @@ async def on_message(message: cl.Message):
     """处理用户消息"""
     history = cl.user_session.get("history")
     state: ConversationState = cl.user_session.get("conversation_state")
+    claude_session: ClaudeSessionState = cl.user_session.get("claude_session")
 
     # 构建消息内容（支持图片）
     user_content = await build_message_content(message)
@@ -53,8 +68,10 @@ async def on_message(message: cl.Message):
     # 添加到历史
     history.append({"role": "user", "content": user_content})
 
-    # 路由处理
-    decision, response = await router.route_and_process(user_content, history, state)
+    # 路由处理（传递 claude_session 用于 Claude Agent SDK）
+    decision, response = await router.route_and_process(
+        user_content, history, state, claude_session
+    )
 
     # 创建响应消息
     msg = cl.Message(content="")
@@ -65,11 +82,50 @@ async def on_message(message: cl.Message):
             if isinstance(response, ExtractionResult):
                 await handle_extraction_result(response, state, msg, history)
         else:
-            # Agent 返回流式响应
+            # Agent 返回流式响应 (AgentMessage 或 str)
             full_response = ""
-            async for token in response:
-                full_response += token
-                await msg.stream_token(token)
+            current_step = None
+
+            async for item in response:
+                # 处理 AgentMessage 对象 (来自 Claude Agent SDK)
+                if isinstance(item, AgentMessage):
+                    if item.type == "text":
+                        full_response += item.content
+                        await msg.stream_token(item.content)
+
+                    elif item.type == "thinking":
+                        # 显示思考过程
+                        if current_step:
+                            await current_step.send()
+                        current_step = cl.Step(name="思考中", type="llm")
+                        current_step.output = item.content
+                        await current_step.send()
+                        current_step = None
+
+                    elif item.type == "tool_use":
+                        # 显示工具调用
+                        tool_name = item.metadata.get("tool_name", "工具")
+                        if current_step:
+                            await current_step.send()
+                        current_step = cl.Step(name=f"调用 {tool_name}", type="tool")
+                        current_step.input = str(item.metadata.get("tool_input", {}))
+                        await current_step.stream_token(f"正在调用 {tool_name}...")
+
+                    elif item.type == "tool_result":
+                        # 显示工具结果
+                        if current_step:
+                            current_step.output = item.content
+                            await current_step.send()
+                            current_step = None
+
+                # 兼容旧的字符串格式 (来自原 ConversationAgent)
+                elif isinstance(item, str):
+                    full_response += item
+                    await msg.stream_token(item)
+
+            # 确保最后的 step 被发送
+            if current_step:
+                await current_step.send()
 
             history.append({"role": "assistant", "content": full_response})
             await msg.send()
@@ -82,6 +138,7 @@ async def on_message(message: cl.Message):
     # 更新会话状态
     cl.user_session.set("history", history)
     cl.user_session.set("conversation_state", state)
+    cl.user_session.set("claude_session", claude_session)
 
 
 async def handle_extraction_result(
