@@ -1,12 +1,16 @@
 import { Card, CardContent, CardHeader, CardTitle, CardFooter } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Calendar, Clock, MapPin, Users, Bell, CheckCircle, Edit2 } from 'lucide-react';
+import { Calendar, Clock, MapPin, Users, Bell, CheckCircle, X } from 'lucide-react';
+import { useRecoilState } from 'recoil';
+import { scheduleListState, generateId } from '@/state/appData';
 
 const { useState } = React;
 
 function ScheduleCard() {
   const [confirmed, setConfirmed] = useState(false);
+  const [cancelled, setCancelled] = useState(false);
+  const [schedules, setSchedules] = useRecoilState(scheduleListState);
   const schedule = props.data || {};
 
   const formatTime = (timeStr) => {
@@ -39,13 +43,29 @@ function ScheduleCard() {
   };
 
   const handleConfirm = () => {
+    // 添加日程到侧边栏
+    const newSchedule = {
+      id: generateId(),
+      title: schedule.title || '未命名日程',
+      startTime: schedule.start_time,
+      endTime: schedule.end_time,
+      location: schedule.location,
+      description: schedule.description,
+      participants: schedule.participants,
+      rawTimeText: schedule.raw_time_text,
+    };
+    setSchedules([newSchedule, ...schedules]);
     setConfirmed(true);
-    sendUserMessage(`确认日程：${schedule.title}`);
   };
 
-  const handleEdit = () => {
-    sendUserMessage(`修改日程：${schedule.title}，请告诉我需要修改什么`);
+  const handleCancel = () => {
+    // 取消操作，不做任何响应
+    setCancelled(true);
   };
+
+  if (cancelled) {
+    return null;
+  }
 
   return (
     <Card className="w-full max-w-md border-l-4 border-l-blue-500 shadow-md hover:shadow-lg transition-shadow">
@@ -122,17 +142,17 @@ function ScheduleCard() {
             <Button
               size="sm"
               variant="outline"
-              onClick={handleEdit}
+              onClick={handleCancel}
               className="flex-1"
             >
-              <Edit2 className="h-4 w-4 mr-1" />
-              修改
+              <X className="h-4 w-4 mr-1" />
+              取消
             </Button>
           </>
         ) : (
           <div className="flex items-center gap-2 text-green-600 w-full justify-center">
             <CheckCircle className="h-5 w-5" />
-            <span className="font-medium">已确认</span>
+            <span className="font-medium">已添加到日程</span>
           </div>
         )}
       </CardFooter>

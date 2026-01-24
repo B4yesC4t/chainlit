@@ -4,9 +4,11 @@ import { useRecoilValue } from 'recoil';
 import { sideViewState, useAuth, useConfig } from '@chainlit/react-client';
 
 import ChatSettingsSidebar from '@/components/ChatSettings/ChatSettingsSidebar';
+import DataSidebar from '@/components/DataSidebar';
 import ElementSideView from '@/components/ElementSideView';
 import LeftSidebar from '@/components/LeftSidebar';
 import { TaskList } from '@/components/Tasklist';
+import TodoSidebar from '@/components/TodoSidebar';
 import { Header } from '@/components/header';
 import { ResizablePanel, ResizablePanelGroup } from '@/components/ui/resizable';
 import { SidebarInset, SidebarProvider } from '@/components/ui/sidebar';
@@ -34,22 +36,26 @@ const Page = ({ children }: Props) => {
   const mainContent = (
     <div className="flex flex-col h-full w-full">
       <Header />
-      <ResizablePanelGroup
-        direction="horizontal"
-        className="flex flex-row flex-grow"
-      >
-        <ResizablePanel
-          className="flex flex-col h-full w-full"
-          minSize={40}
-          defaultSize={60}
+      <div className="flex flex-row flex-grow overflow-hidden">
+        <TodoSidebar />
+        <ResizablePanelGroup
+          direction="horizontal"
+          className="flex flex-row flex-grow"
         >
-          <div className="flex flex-row flex-grow overflow-auto">
-            {children}
-          </div>
-        </ResizablePanel>
-        {sideView ? <ElementSideView /> : <TaskList isMobile={false} />}
-        {showSettingsSidebar && <ChatSettingsSidebar />}
-      </ResizablePanelGroup>
+          <ResizablePanel
+            className="flex flex-col h-full w-full"
+            minSize={40}
+            defaultSize={60}
+          >
+            <div className="flex flex-row flex-grow overflow-auto">
+              {children}
+            </div>
+          </ResizablePanel>
+          {sideView ? <ElementSideView /> : <TaskList isMobile={false} />}
+          {showSettingsSidebar && <ChatSettingsSidebar />}
+        </ResizablePanelGroup>
+        <DataSidebar />
+      </div>
     </div>
   );
 

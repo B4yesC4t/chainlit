@@ -36,6 +36,7 @@ import * as TableComponents from '@/components/ui/table';
 import * as TabsComponents from '@/components/ui/tabs';
 import * as TextareaComponents from '@/components/ui/textarea';
 import * as TooltipComponents from '@/components/ui/tooltip';
+import * as AppDataState from '@/state/appData';
 
 const Imports = {
   react: React,
@@ -73,7 +74,8 @@ const Imports = {
   '@/components/ui/switch': SwitchComponents,
   '@/components/ui/table': TableComponents,
   '@/components/ui/textarea': TextareaComponents,
-  '@/components/ui/tooltip': TooltipComponents
+  '@/components/ui/tooltip': TooltipComponents,
+  '@/state/appData': AppDataState
 };
 
 export default Imports;

@@ -2,12 +2,17 @@ import { Card, CardContent, CardHeader, CardTitle, CardFooter } from '@/componen
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
-import { User, Phone, Mail, Building2, Briefcase, MapPin, CheckCircle, Edit2 } from 'lucide-react';
+import { User, Phone, Mail, Building2, Briefcase, MapPin, CheckCircle, X } from 'lucide-react';
+import { useRecoilState } from 'recoil';
+import { contactListState, generateId } from '@/state/appData';
 
 const { useState } = React;
 
 function ContactCard() {
   const [confirmed, setConfirmed] = useState(false);
+  const [cancelled, setCancelled] = useState(false);
+  const [isUpdate, setIsUpdate] = useState(false);
+  const [contacts, setContacts] = useRecoilState(contactListState);
   const contact = props.data || {};
 
   const getInitials = (name) => {
@@ -34,13 +39,47 @@ function ContactCard() {
   };
 
   const handleConfirm = () => {
+    const contactName = contact.name?.trim().toLowerCase();
+
+    // 查找是否有相同联系人（通过姓名匹配）
+    const existingIndex = contacts.findIndex(
+      (c) => c.name?.trim().toLowerCase() === contactName
+    );
+
+    const newContact = {
+      id: existingIndex >= 0 ? contacts[existingIndex].id : generateId(),
+      name: contact.name || '未命名联系人',
+      phone: contact.phone,
+      email: contact.email,
+      company: contact.company,
+      title: contact.title,
+      department: contact.department,
+      address: contact.address,
+      notes: contact.notes,
+    };
+
+    if (existingIndex >= 0) {
+      // 更新现有联系人
+      const updatedContacts = [...contacts];
+      updatedContacts[existingIndex] = newContact;
+      setContacts(updatedContacts);
+      setIsUpdate(true);
+    } else {
+      // 添加新联系人
+      setContacts([newContact, ...contacts]);
+    }
+
     setConfirmed(true);
-    sendUserMessage(`确认联系人：${contact.name}`);
   };
 
-  const handleEdit = () => {
-    sendUserMessage(`修改联系人：${contact.name}，请告诉我需要修改什么`);
+  const handleCancel = () => {
+    // 取消操作，不做任何响应
+    setCancelled(true);
   };
+
+  if (cancelled) {
+    return null;
+  }
 
   return (
     <Card className="w-full max-w-md border-l-4 border-l-green-500 shadow-md hover:shadow-lg transition-shadow">
@@ -131,17 +170,17 @@ function ContactCard() {
             <Button
               size="sm"
               variant="outline"
-              onClick={handleEdit}
+              onClick={handleCancel}
               className="flex-1"
             >
-              <Edit2 className="h-4 w-4 mr-1" />
-              修改
+              <X className="h-4 w-4 mr-1" />
+              取消
             </Button>
           </>
         ) : (
           <div className="flex items-center gap-2 text-green-600 w-full justify-center">
             <CheckCircle className="h-5 w-5" />
-            <span className="font-medium">已确认</span>
+            <span className="font-medium">{isUpdate ? '已更新联系人' : '已添加联系人'}</span>
           </div>
         )}
       </CardFooter>
