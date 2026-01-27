@@ -210,3 +210,171 @@ async def handle_extraction_result(
 async def on_stop():
     """处理用户停止生成"""
     await cl.Message(content="响应生成已停止。").send()
+
+
+def format_data_context(all_schedules: list, all_contacts: list) -> str:
+    """格式化日程和联系人数据为上下文字符串"""
+    context_parts = []
+
+    if all_schedules:
+        schedule_lines = []
+        for i, s in enumerate(all_schedules, 1):
+            title = s.get("title") or s.get("name", "未命名")
+            time_info = s.get("startTime") or s.get("start_time") or s.get("rawTimeText") or s.get("raw_time_text") or ""
+            location = s.get("location", "")
+            line = f"  {i}. {title}"
+            if time_info:
+                line += f" - {time_info}"
+            if location:
+                line += f" @ {location}"
+            schedule_lines.append(line)
+        context_parts.append(f"【当前日程列表】共 {len(all_schedules)} 条:\n" + "\n".join(schedule_lines))
+
+    if all_contacts:
+        contact_lines = []
+        for i, c in enumerate(all_contacts, 1):
+            name = c.get("name", "未命名")
+            phone = c.get("phone", "")
+            company = c.get("company", "")
+            line = f"  {i}. {name}"
+            if phone:
+                line += f" - {phone}"
+            if company:
+                line += f" ({company})"
+            contact_lines.append(line)
+        context_parts.append(f"【当前联系人列表】共 {len(all_contacts)} 条:\n" + "\n".join(contact_lines))
+
+    if not context_parts:
+        return "【当前无日程和联系人记录】"
+
+    return "\n\n".join(context_parts)
+
+
+@cl.action_callback("confirm_schedule")
+async def on_confirm_schedule(action: cl.Action):
+    """处理日程确认回调"""
+    history = cl.user_session.get("history")
+    state: ConversationState = cl.user_session.get("conversation_state")
+    claude_session: ClaudeSessionState = cl.user_session.get("claude_session")
+
+    payload = action.payload
+    confirmed_item = payload.get("confirmed_item", {})
+    all_schedules = payload.get("all_schedules", [])
+    all_contacts = payload.get("all_contacts", [])
+
+    schedule_title = confirmed_item.get("title", "未命名日程")
+
+    # 格式化数据上下文
+    data_context = format_data_context(all_schedules, all_contacts)
+
+    # 添加确认信息和数据上下文到历史
+    history.append({
+        "role": "user",
+        "content": f"[系统事件: 用户已确认添加日程「{schedule_title}」]\n\n{data_context}"
+    })
+
+    # 使用 agent 生成响应
+    msg = cl.Message(content="")
+
+    try:
+        prompt = f"""用户刚刚确认添加了日程：「{schedule_title}」
+
+{data_context}
+
+请根据以上信息，给出对用户有用的建议。建议的方向包括：
+1. 用户最近的日程记录中是否有类似日程，类似时间、地点、事件名称等等；
+2. 日程的时间和地点等信息，是否需要展开分析。
+3. 等等其他和该日程有关的可能的工作。
+"""
+
+        response = router.get_agent_response(prompt, history, state, claude_session)
+
+        full_response = ""
+        async for item in response:
+            if isinstance(item, AgentMessage):
+                if item.type == "text":
+                    full_response += item.content
+                    await msg.stream_token(item.content)
+            elif isinstance(item, str):
+                full_response += item
+                await msg.stream_token(item)
+
+        history.append({"role": "assistant", "content": full_response})
+        await msg.send()
+
+    except Exception as e:
+        logger.error(f"处理日程确认时发生错误: {e}")
+        msg.content = f"日程「{schedule_title}」已添加！您目前共有 {len(all_schedules)} 条日程。还有什么可以帮你的吗？"
+        history.append({"role": "assistant", "content": msg.content})
+        await msg.send()
+
+    # 更新会话状态
+    cl.user_session.set("history", history)
+    cl.user_session.set("conversation_state", state)
+    cl.user_session.set("claude_session", claude_session)
+
+
+@cl.action_callback("confirm_contact")
+async def on_confirm_contact(action: cl.Action):
+    """处理联系人确认回调"""
+    history = cl.user_session.get("history")
+    state: ConversationState = cl.user_session.get("conversation_state")
+    claude_session: ClaudeSessionState = cl.user_session.get("claude_session")
+
+    payload = action.payload
+    confirmed_item = payload.get("confirmed_item", {})
+    is_update = payload.get("updated", False)
+    all_contacts = payload.get("all_contacts", [])
+    all_schedules = payload.get("all_schedules", [])
+
+    contact_name = confirmed_item.get("name", "未命名联系人")
+    action_text = "更新" if is_update else "添加"
+
+    # 格式化数据上下文
+    data_context = format_data_context(all_schedules, all_contacts)
+
+    # 添加确认信息和数据上下文到历史
+    history.append({
+        "role": "user",
+        "content": f"[系统事件: 用户已确认{action_text}联系人「{contact_name}」]\n\n{data_context}"
+    })
+
+    # 使用 agent 生成响应
+    msg = cl.Message(content="")
+
+    try:
+        prompt = f"""用户刚刚确认{action_text}了联系人：「{contact_name}」
+
+{data_context}
+
+请根据以上信息，给出对用户有用的建议。建议的方向包括：
+1. 用户最近的联系人记录中是否有类似联系人，类似公司、工作方向等等；
+2. 联系人的公司和工作方向等，是否需要展开分析；可以建议对公司展开调研；
+3. 等等其他和该联系人有关的可能的工作。
+"""
+
+        response = router.get_agent_response(prompt, history, state, claude_session)
+
+        full_response = ""
+        async for item in response:
+            if isinstance(item, AgentMessage):
+                if item.type == "text":
+                    full_response += item.content
+                    await msg.stream_token(item.content)
+            elif isinstance(item, str):
+                full_response += item
+                await msg.stream_token(item)
+
+        history.append({"role": "assistant", "content": full_response})
+        await msg.send()
+
+    except Exception as e:
+        logger.error(f"处理联系人确认时发生错误: {e}")
+        msg.content = f"联系人「{contact_name}」已{action_text}！您目前共有 {len(all_contacts)} 位联系人。还有什么可以帮你的吗？"
+        history.append({"role": "assistant", "content": msg.content})
+        await msg.send()
+
+    # 更新会话状态
+    cl.user_session.set("history", history)
+    cl.user_session.set("conversation_state", state)
+    cl.user_session.set("claude_session", claude_session)

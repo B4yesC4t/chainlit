@@ -201,6 +201,16 @@ class ConversationRouter:
         # 默认不确认
         return False
 
+    def get_agent_response(
+        self,
+        content: str | list[dict[str, Any]],
+        history: list[dict[str, Any]],
+        state: ConversationState,
+        claude_session: ClaudeSessionState | None,
+    ) -> AsyncGenerator[AgentMessage | str, None]:
+        """Public method to get agent response (used by action callbacks)"""
+        return self._get_agent_response(content, history, state, claude_session)
+
     def get_extraction_display(self, result: ExtractionResult) -> dict[str, Any]:
         """
         获取提取结果的展示数据（用于前端渲染卡片）

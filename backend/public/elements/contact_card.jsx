@@ -3,8 +3,8 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
 import { User, Phone, Mail, Building2, Briefcase, MapPin, CheckCircle, X } from 'lucide-react';
-import { useRecoilState } from 'recoil';
-import { contactListState, generateId } from '@/state/appData';
+import { useRecoilState, useRecoilValue } from 'recoil';
+import { contactListState, scheduleListState, generateId } from '@/state/appData';
 
 const { useState } = React;
 
@@ -13,6 +13,7 @@ function ContactCard() {
   const [cancelled, setCancelled] = useState(false);
   const [isUpdate, setIsUpdate] = useState(false);
   const [contacts, setContacts] = useRecoilState(contactListState);
+  const schedules = useRecoilValue(scheduleListState);
   const contact = props.data || {};
 
   const getInitials = (name) => {
@@ -38,7 +39,7 @@ function ContactCard() {
     return colors[index];
   };
 
-  const handleConfirm = () => {
+  const handleConfirm = async () => {
     const contactName = contact.name?.trim().toLowerCase();
 
     // 查找是否有相同联系人
@@ -58,16 +59,32 @@ function ContactCard() {
       notes: contact.notes,
     };
 
+    let updated = false;
+    let updatedContacts;
+
     if (existingIndex >= 0) {
-      const updatedContacts = [...contacts];
+      updatedContacts = [...contacts];
       updatedContacts[existingIndex] = newContact;
       setContacts(updatedContacts);
       setIsUpdate(true);
+      updated = true;
     } else {
-      setContacts([newContact, ...contacts]);
+      updatedContacts = [newContact, ...contacts];
+      setContacts(updatedContacts);
     }
 
     setConfirmed(true);
+
+    // 调用后端 action，传递完整的上下文数据
+    await callAction({
+      name: 'confirm_contact',
+      payload: {
+        confirmed_item: contact,
+        updated: updated,
+        all_contacts: updatedContacts,
+        all_schedules: schedules,
+      },
+    });
   };
 
   const handleCancel = () => {

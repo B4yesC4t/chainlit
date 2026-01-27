@@ -2,8 +2,8 @@ import { Card, CardContent, CardHeader, CardTitle, CardFooter } from '@/componen
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Calendar, Clock, MapPin, Users, Bell, CheckCircle, X } from 'lucide-react';
-import { useRecoilState } from 'recoil';
-import { scheduleListState, generateId } from '@/state/appData';
+import { useRecoilState, useRecoilValue } from 'recoil';
+import { scheduleListState, contactListState, generateId } from '@/state/appData';
 
 const { useState } = React;
 
@@ -11,6 +11,7 @@ function ScheduleCard() {
   const [confirmed, setConfirmed] = useState(false);
   const [cancelled, setCancelled] = useState(false);
   const [schedules, setSchedules] = useRecoilState(scheduleListState);
+  const contacts = useRecoilValue(contactListState);
   const schedule = props.data || {};
 
   const formatTime = (timeStr) => {
@@ -42,7 +43,7 @@ function ScheduleCard() {
     }
   };
 
-  const handleConfirm = () => {
+  const handleConfirm = async () => {
     // 添加日程到侧边栏
     const newSchedule = {
       id: generateId(),
@@ -54,8 +55,20 @@ function ScheduleCard() {
       participants: schedule.participants,
       rawTimeText: schedule.raw_time_text,
     };
-    setSchedules([newSchedule, ...schedules]);
+
+    const updatedSchedules = [newSchedule, ...schedules];
+    setSchedules(updatedSchedules);
     setConfirmed(true);
+
+    // 调用后端 action，传递完整的上下文数据
+    await callAction({
+      name: 'confirm_schedule',
+      payload: {
+        confirmed_item: schedule,
+        all_schedules: updatedSchedules,
+        all_contacts: contacts,
+      },
+    });
   };
 
   const handleCancel = () => {
