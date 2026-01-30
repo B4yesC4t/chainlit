@@ -276,15 +276,38 @@ async def on_confirm_schedule(action: cl.Action):
     # 使用 agent 生成响应
     msg = cl.Message(content="")
 
+    # 构建已确认日程的详细信息
+    schedule_details = [f"标题：{schedule_title}"]
+    if confirmed_item.get("startTime") or confirmed_item.get("start_time"):
+        schedule_details.append(f"时间：{confirmed_item.get('startTime') or confirmed_item.get('start_time')}")
+    if confirmed_item.get("endTime") or confirmed_item.get("end_time"):
+        schedule_details.append(f"结束时间：{confirmed_item.get('endTime') or confirmed_item.get('end_time')}")
+    if confirmed_item.get("location"):
+        schedule_details.append(f"地点：{confirmed_item.get('location')}")
+    if confirmed_item.get("participants"):
+        participants = confirmed_item.get("participants")
+        if isinstance(participants, list):
+            schedule_details.append(f"参与者：{', '.join(participants)}")
+        else:
+            schedule_details.append(f"参与者：{participants}")
+    if confirmed_item.get("notes") or confirmed_item.get("description"):
+        schedule_details.append(f"备注：{confirmed_item.get('notes') or confirmed_item.get('description')}")
+
+    schedule_info = "\n".join(schedule_details)
+
     try:
-        prompt = f"""用户刚刚确认添加了日程：「{schedule_title}」
+        prompt = f"""用户刚刚确认添加了日程，详细信息如下：
+
+{schedule_info}
+
+        1. 如果日程有明确讨论主题、公司等信息，在互联网上搜索相关信息，为用户准备日程沟通材料和思路。
+        2. 结合用户已有的联系人、日程信息信息，给出对用户有用的建议。不要帮用户安排行程、地址等，要和联系人、日程、业务、公司等相关。
+        3. 确保结合用户已有记录，给出最优价值的建议，建议不应超过 3 条，每条不超过 30 个字。
+
+        参考用户当前已有日程和联系人：
 
 {data_context}
 
-请根据以上信息，给出对用户有用的建议。建议的方向包括：
-1. 用户最近的日程记录中是否有类似日程，类似时间、地点、事件名称等等；
-2. 日程的时间和地点等信息，是否需要展开分析。
-3. 等等其他和该日程有关的可能的工作。
 """
 
         response = router.get_agent_response(prompt, history, state, claude_session)
@@ -342,15 +365,37 @@ async def on_confirm_contact(action: cl.Action):
     # 使用 agent 生成响应
     msg = cl.Message(content="")
 
+    # 构建已确认联系人的详细信息
+    contact_details = [f"姓名：{contact_name}"]
+    if confirmed_item.get("phone"):
+        contact_details.append(f"电话：{confirmed_item.get('phone')}")
+    if confirmed_item.get("email"):
+        contact_details.append(f"邮箱：{confirmed_item.get('email')}")
+    if confirmed_item.get("company"):
+        contact_details.append(f"公司：{confirmed_item.get('company')}")
+    if confirmed_item.get("position") or confirmed_item.get("title"):
+        contact_details.append(f"职位：{confirmed_item.get('position') or confirmed_item.get('title')}")
+    if confirmed_item.get("department"):
+        contact_details.append(f"部门：{confirmed_item.get('department')}")
+    if confirmed_item.get("address"):
+        contact_details.append(f"地址：{confirmed_item.get('address')}")
+    if confirmed_item.get("notes") or confirmed_item.get("description"):
+        contact_details.append(f"备注：{confirmed_item.get('notes') or confirmed_item.get('description')}")
+
+    contact_info = "\n".join(contact_details)
+
     try:
-        prompt = f"""用户刚刚确认{action_text}了联系人：「{contact_name}」
+        prompt = f"""用户刚刚确认{action_text}了联系人，详细信息如下：
+
+{contact_info}
+
+        1. 使用 skill： person-profile-analyzer 分析联系人信息，并生成分析报告。
+        2. 根据查询到的联系人信息，以及用户已有的联系人、日程信息信息，给出对用户有用的建议。
+        3. 确保结合用户已有记录，给出最优价值的建议，建议不应超过 3 条，每条不超过 30 个字。
+
+        以下为用户已有的联系人、日程信息：
 
 {data_context}
-
-请根据以上信息，给出对用户有用的建议。建议的方向包括：
-1. 用户最近的联系人记录中是否有类似联系人，类似公司、工作方向等等；
-2. 联系人的公司和工作方向等，是否需要展开分析；可以建议对公司展开调研；
-3. 等等其他和该联系人有关的可能的工作。
 """
 
         response = router.get_agent_response(prompt, history, state, claude_session)

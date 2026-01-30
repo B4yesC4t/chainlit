@@ -42,8 +42,8 @@ class ConversationRouter:
         if USE_CLAUDE_AGENT_SDK:
             self.claude_agent = ClaudeAgentClient(
                 system_prompt=CONVERSATION_AGENT_PROMPT.format(context_info="{context_info}"),
-                allowed_tools=["WebSearch"],
-                permission_mode="acceptEdits",
+                allowed_tools=["WebSearch", "Skill"],
+                permission_mode="acceptEdits"
             )
         else:
             self.claude_agent = None

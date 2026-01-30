@@ -109,7 +109,8 @@ class ClaudeAgentClient:
             allowed_tools=self.allowed_tools,
             permission_mode=self.permission_mode,
             resume=claude_session.session_id if claude_session.initialized else None,
-        )
+            setting_sources=["user", "project"]        
+            )
 
         logger.debug(f"[ClaudeAgent] Options: allowed_tools={self.allowed_tools}, permission_mode={self.permission_mode}")
         logger.debug(f"[ClaudeAgent] Resume session: {claude_session.session_id if claude_session.initialized else 'None (new session)'}")
@@ -333,22 +334,29 @@ class ClaudeAgentClient:
         parts = ["用户已确认以下信息：\n"]
 
         if state.pending_schedules:
-            parts.append("日程：")
+            parts.append("添加日程：")
             for s in state.pending_schedules:
                 parts.append(f"- {s.title}")
                 if s.start_time:
                     parts.append(f"  时间：{s.start_time}")
                 if s.location:
                     parts.append(f"  地点：{s.location}")
+            
+            parts.append("\n 1. 如果日程有明确讨论主题、公司等信息，在互联网上搜索相关信息，为用户准备日程沟通材料和思路。")
+            parts.append("\n 2. 结合用户已有的联系人、日程信息信息，给出对用户有用的建议。不要帮用户安排行程、地址等，要和联系人、日程、业务、公司等相关。")
 
         if state.pending_contacts:
-            parts.append("\n联系人：")
+            parts.append("\n添加联系人信息：")
             for c in state.pending_contacts:
                 parts.append(f"- {c.name}")
                 if c.phone:
                     parts.append(f"  电话：{c.phone}")
                 if c.email:
                     parts.append(f"  邮箱：{c.email}")
+                
+            parts.append("\n 1. 使用 skill： person-profile-analyzer 分析联系人信息，并生成分析报告。")
+            parts.append("\n 2. 根据查询到的联系人信息，以及用户已有的联系人、日程信息信息，给出对用户有用的建议。")
+        
+        parts.append("\n 确保结合用户已有记录，给出最优价值的建议，建议不应超过 3 条，每条不超过 30 个字。")
 
-        parts.append("\n请确认这些信息已被记录，并询问用户是否还有其他需求。")
         return "\n".join(parts)

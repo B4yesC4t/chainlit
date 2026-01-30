@@ -64,3 +64,9 @@ backend/.dmypy.json
 
 .history
 .efflora/
+
+backend/.claude/skills/app-store-download/
+
+backend/.claude/skills/calendar_add_reminder/
+
+backend/.claude/skills/wechat_send_msg/
